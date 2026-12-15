@@ -1,10 +1,8 @@
-// The error handler turns known errors into the right status code, in the standard shape.
 const express = require('express');
 const request = require('supertest');
 const Book = require('../src/models/Book');
 const { errorHandler } = require('../src/middleware/errorHandler');
 
-// A tiny app with routes that fail on purpose, so each error type can be tested.
 function appThatThrows() {
   const app = express();
   app.get('/mongoose-validation', async () => {

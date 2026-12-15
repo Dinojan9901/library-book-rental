@@ -1,4 +1,3 @@
-// Smoke tests: prove the test setup works (app + in-memory MongoDB) before we add features.
 const request = require('supertest');
 const mongoose = require('mongoose');
 const { createApp } = require('../src/app');
@@ -28,6 +27,6 @@ describe('app skeleton', () => {
   });
 
   test('the in-memory database is connected', () => {
-    expect(mongoose.connection.readyState).toBe(1); // 1 = connected
+    expect(mongoose.connection.readyState).toBe(1);
   });
 });

@@ -5,9 +5,9 @@ const morgan = require('morgan');
 
 const { env } = require('./config/env');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
+const { createAuthLimiter } = require('./middleware/rateLimit');
+const authRoutes = require('./routes/auth.routes');
 
-// Builds the Express app without starting it. server.js starts it on a port;
-// the tests hand it straight to Supertest, so no port is needed.
 function createApp() {
   const app = express();
 
@@ -20,11 +20,8 @@ function createApp() {
     res.json({ status: 'ok' });
   });
 
-  // Feature routers are mounted here as we build them:
-  // app.use('/api/auth', authRoutes);
-  // app.use('/api/books', bookRoutes);
-  // app.use('/api/cart', cartRoutes);
-  // app.use('/api/orders', orderRoutes);
+  app.use(['/api/auth/login', '/api/auth/register'], createAuthLimiter());
+  app.use('/api/auth', authRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

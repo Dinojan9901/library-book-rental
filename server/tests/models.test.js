@@ -1,4 +1,3 @@
-// Checks the rules built into the models: validation and indexes.
 const mongoose = require('mongoose');
 const Book = require('../src/models/Book');
 const Cart = require('../src/models/Cart');
@@ -15,7 +14,6 @@ const validBook = () => ({
   ],
 });
 
-// Wait until MongoDB has built every index, so the unique checks below are real.
 beforeAll(async () => {
   await Promise.all([Book.init(), Cart.init(), RentalOrder.init()]);
 });

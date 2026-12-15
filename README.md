@@ -13,9 +13,11 @@ library-book-rental/
 │   │   ├── app.js       builds the Express app (used by server.js and the tests)
 │   │   ├── server.js    connects to MongoDB and starts listening
 │   │   ├── config/      environment settings and the database connection
-│   │   ├── middleware/  validation and error handling
-│   │   ├── models/      Mongoose models: Book, Cart, RentalOrder
-│   │   └── utils/
+│   │   ├── middleware/  auth, rate limit, validation, error handling
+│   │   ├── models/      Mongoose models: User, Book, Cart, RentalOrder
+│   │   ├── routes/      Express routers (auth)
+│   │   ├── validators/  Zod schemas for request bodies
+│   │   └── utils/       AppError, JWT helpers
 │   └── tests/           Jest + Supertest, against an in-memory MongoDB
 └── client/              React app (coming)
 ```
@@ -48,6 +50,11 @@ The tests start their own in-memory MongoDB, so they don't need a database or a 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/api/health` | none | Health check |
+| POST | `/api/auth/register` | none | Body `{ name, email, password }`. Returns `201 { token, user }`; `409` if the email is taken |
+| POST | `/api/auth/login` | none | Body `{ email, password }`. Returns `200 { token, user }`; `401` for a wrong email or password |
+| GET | `/api/auth/me` | Bearer token | Returns `{ user }` for the logged-in user |
+
+Protected routes need the header `Authorization: Bearer <token>`. `user` is always `{ id, name, email, role }`; the password hash is never returned. Login and register allow 20 attempts per 15 minutes per IP (`429` after that).
 
 *(More endpoints are added as features are built.)*
 
@@ -78,4 +85,15 @@ All errors use one shape: `{ "error": { "message": "...", "details": ... } }`.
 | Order items copy the book title and the fee at checkout | Old orders and confirmation emails stay correct even if a book is renamed or the fee changes later. |
 | Money is stored as whole rupees (integers) | Avoids decimal rounding errors such as `0.1 + 0.2 = 0.30000000000000004`. |
 | Index `{ user: 1, orderDate: -1 }` on orders | "My orders, newest first" is answered from the index, without a separate sort. |
+| Emails are trimmed and lower-cased before they are checked or saved | `Test@x.com` and `test@x.com` can't become two accounts, and login works whatever case the user types. |
+| Passwords: at least 8 characters and at most 72 **bytes** | bcrypt only reads the first 72 bytes and silently ignores the rest; counting bytes (not characters) matters because a letter like `é` takes 2 bytes. |
+| Request bodies are parsed with `z.object()`, which drops unknown keys | A client can't send `role: "admin"` at sign-up and make itself an admin (mass assignment). |
+| Passwords are hashed with bcrypt at cost 10 | OWASP recommends a cost of at least 10. Each hash takes deliberate work, so a stolen database can only be guessed at slowly, and bcrypt adds a random salt to every hash. Cost 12 took over a second per hash on the development laptop, so 10 keeps login responsive. |
+| `passwordHash` has `select: false` | Normal queries never load it, so it can't leak into a response by accident. Login asks for it explicitly. |
+| Register inserts and handles the duplicate-key error (code 11000), instead of checking "does this email exist?" first | Two sign-ups at the same moment could both pass a check; the unique index on `email` is the real guard. |
+| Login gives the same `401` for an unknown email and a wrong password | The login form can't be used to find out which emails have accounts. |
+| JWT payload is `{ sub: userId, role }`, signed with HS256; verification only accepts HS256 | Pinning the algorithm stops a token signed some other way from being accepted. |
+| `401` for "not logged in or bad token", `403` for "logged in but not an admin" | The client can tell "log in again" apart from "you're not allowed". |
+| `GET /api/auth/me` reads the user from the database | The name and email are always current, and a deleted account gets `401` even with a valid token. |
+| Rate limit: 20 attempts per 15 minutes per IP, on login and register only | Slows down password guessing and mass sign-ups. `GET /api/auth/me` is left out because the React app calls it on every page load. |
 | `npm test` runs Jest with Node's `--experimental-vm-modules` flag | MongoDB driver 7 loads Node's `os` module with a dynamic `import()`. Jest's sandbox only allows `import()` with this flag; without it, the driver's handshake is incomplete and MongoDB refuses every connection. |
