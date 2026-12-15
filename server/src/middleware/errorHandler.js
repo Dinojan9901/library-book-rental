@@ -1,12 +1,17 @@
+const multer = require('multer');
 const { ZodError } = require('zod');
 const AppError = require('../utils/AppError');
+const { MAX_COVER_BYTES } = require('./uploadCover');
 
 function notFound(req, res) {
   res.status(404).json({ error: { message: `Route not found: ${req.method} ${req.originalUrl}` } });
 }
 
-// eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, next) {
+  if (res.headersSent) {
+    return next(err);
+  }
+
   if (err instanceof AppError) {
     return res.status(err.status).json({ error: { message: err.message, details: err.details } });
   }
@@ -19,6 +24,14 @@ function errorHandler(err, req, res, next) {
   if (err.name === 'ValidationError') {
     const details = Object.values(err.errors).map((issue) => ({ path: issue.path, message: issue.message }));
     return res.status(400).json({ error: { message: 'Validation failed', details } });
+  }
+
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      const maxMb = MAX_COVER_BYTES / (1024 * 1024);
+      return res.status(413).json({ error: { message: `The cover image must be ${maxMb} MB or smaller` } });
+    }
+    return res.status(400).json({ error: { message: err.message, details: { field: err.field } } });
   }
 
   if (err.name === 'CastError') {
