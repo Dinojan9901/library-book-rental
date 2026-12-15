@@ -15,9 +15,12 @@ library-book-rental/
 │   │   ├── config/      environment settings and the database connection
 │   │   ├── middleware/  auth, rate limit, validation, error handling
 │   │   ├── models/      Mongoose models: User, Book, Cart, RentalOrder
-│   │   ├── routes/      Express routers (auth)
-│   │   ├── validators/  Zod schemas for request bodies
-│   │   └── utils/       AppError, JWT helpers
+│   │   ├── routes/      Express routers (auth, books)
+│   │   ├── services/    catalog queries, GridFS cover storage
+│   │   ├── validators/  Zod schemas for request bodies and queries
+│   │   └── utils/       AppError, JWT helpers, image type check
+│   ├── seed/            26 sample books and their cover images
+│   ├── scripts/         seed.js (fills the database), generate-covers.js
 │   └── tests/           Jest + Supertest, against an in-memory MongoDB
 └── client/              React app (coming)
 ```
@@ -33,8 +36,13 @@ library-book-rental/
 cd server
 npm install
 cp .env.example .env      # then fill in the values (see the comments in the file)
+npm run seed              # adds the admin account and 26 books with covers
 npm run dev               # starts the API on http://localhost:5000
 ```
+
+`npm run seed` needs `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`. It deletes all books and covers first, so it can be run again safely. The seed goes through the real API (`POST /api/books`), so every cover is uploaded through Multer into GridFS, exactly as an admin would upload it.
+
+The cover images in `server/seed/covers/` are plain placeholder PNGs made by `npm run covers` (pure Node, no image library, no downloads).
 
 ## Tests
 
@@ -53,8 +61,14 @@ The tests start their own in-memory MongoDB, so they don't need a database or a 
 | POST | `/api/auth/register` | none | Body `{ name, email, password }`. Returns `201 { token, user }`; `409` if the email is taken |
 | POST | `/api/auth/login` | none | Body `{ email, password }`. Returns `200 { token, user }`; `401` for a wrong email or password |
 | GET | `/api/auth/me` | Bearer token | Returns `{ user }` for the logged-in user |
+| GET | `/api/books` | none | The catalog, a page at a time. Query: `search`, `category`, `format`, `availability` (`all` or `available`), `page` (default 1), `limit` (default 10, max 50). Returns `{ data, page, limit, total, totalPages, hasNext, hasPrev }` |
+| GET | `/api/books/:id` | none | Returns `{ book }`; `404` if there is no such book |
+| GET | `/api/books/:id/cover` | none | The cover image, streamed from GridFS with its own `Content-Type` |
+| POST | `/api/books` | Bearer token, admin | `multipart/form-data` with `title`, `author`, `description`, `category`, `formats` (a JSON string such as `[{"format":"Paperback","copies":3}]`) and the image file in `cover` (JPEG, PNG or WebP, up to 2 MB). Returns `201 { book }` |
 
 Protected routes need the header `Authorization: Bearer <token>`. `user` is always `{ id, name, email, role }`; the password hash is never returned. Login and register allow 20 attempts per 15 minutes per IP (`429` after that).
+
+A `book` is `{ id, title, author, description, category, formats: [{ format, copies }], available, coverUrl }`. Categories: `Fiction`, `Non-Fiction`, `Academic`, `Comics`. Formats: `Hardcover`, `Paperback`, `E-Book`. Search, category, format and availability can be combined, for example `/api/books?search=history&category=Non-Fiction&format=Paperback&availability=available&page=1&limit=5`.
 
 *(More endpoints are added as features are built.)*
 
@@ -62,7 +76,11 @@ All errors use one shape: `{ "error": { "message": "...", "details": ... } }`.
 
 ## Assumptions
 
-*(coming)*
+- Only an admin adds books. The admin account is created by `npm run seed`; there is no public way to become an admin.
+- Every book needs a cover image when it is added.
+- A book is "available" when at least one of its formats has a copy left. With a format filter, availability is checked for that format only.
+- Search looks for the text anywhere in the title, author or description, ignoring upper and lower case.
+- *(More are added with the cart and checkout.)*
 
 ## Design decisions
 
@@ -96,4 +114,14 @@ All errors use one shape: `{ "error": { "message": "...", "details": ... } }`.
 | `401` for "not logged in or bad token", `403` for "logged in but not an admin" | The client can tell "log in again" apart from "you're not allowed". |
 | `GET /api/auth/me` reads the user from the database | The name and email are always current, and a deleted account gets `401` even with a valid token. |
 | Rate limit: 20 attempts per 15 minutes per IP, on login and register only | Slows down password guessing and mass sign-ups. `GET /api/auth/me` is left out because the React app calls it on every page load. |
+| Covers are kept in memory by Multer (`memoryStorage`), then written to a GridFS bucket named `covers` | The brief asks for GridFS and no external URLs. Keeping the file in memory first lets the server check it before anything is stored. The 2 MB limit keeps memory use small. |
+| The image type is read from the file's first bytes ("magic bytes"), not from the name or the browser's `Content-Type` | Both of those come from the client and can lie. Only JPEG, PNG and WebP pass; SVG is refused because it can carry JavaScript. |
+| If saving the book fails after the cover is stored, the cover is deleted | No orphan files are left in GridFS. A test proves it. |
+| Covers are streamed to the client with `pipeline`, with `Cache-Control` and `Cross-Origin-Resource-Policy: cross-origin` | The whole image is never loaded into memory. Helmet blocks cross-origin images by default, and the React app runs on another port. |
+| The error handler hands off to Express when the response has already started (`res.headersSent`) | A stream that fails halfway can't get a JSON error after the image headers were sent. |
+| Search escapes regex special characters before building the pattern | A search such as `.*` or `(a+)+` is treated as plain text, so users can't run their own regular expressions (a ReDoS risk). |
+| Format + availability use `$elemMatch` | Without it, a book with a Hardcover at 0 copies and a Paperback at 3 would wrongly match "Hardcover, available". A test covers this case. |
+| Pagination uses `skip`/`limit`, sorted by `title` then `_id` | `_id` breaks ties between books with the same title, so no book shows up on two pages or on none. The page and the total are fetched together with `Promise.all`. |
+| Indexes `{ title, _id }`, `{ category, title, _id }` and `{ formats.format, formats.copies }` | They follow the ESR rule (Equality, Sort, Range). Tests run `explain()` to prove MongoDB uses them instead of scanning every book. |
+| The seed calls the real `POST /api/books` route | Seeded covers go through the same checks as an admin upload, so the seed also tests the upload path. |
 | `npm test` runs Jest with Node's `--experimental-vm-modules` flag | MongoDB driver 7 loads Node's `os` module with a dynamic `import()`. Jest's sandbox only allows `import()` with this flag; without it, the driver's handshake is incomplete and MongoDB refuses every connection. |
