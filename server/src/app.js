@@ -7,6 +7,7 @@ const { env } = require('./config/env');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { createAuthLimiter } = require('./middleware/rateLimit');
 const authRoutes = require('./routes/auth.routes');
+const bookRoutes = require('./routes/book.routes');
 
 function createApp() {
   const app = express();
@@ -22,6 +23,7 @@ function createApp() {
 
   app.use(['/api/auth/login', '/api/auth/register'], createAuthLimiter());
   app.use('/api/auth', authRoutes);
+  app.use('/api/books', bookRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

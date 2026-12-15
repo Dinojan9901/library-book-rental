@@ -1,0 +1,69 @@
+const Book = require('../models/Book');
+
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildCatalogFilter({ search, category, format, availability }) {
+  const filter = {};
+
+  if (search) {
+    const pattern = new RegExp(escapeRegex(search), 'i');
+    filter.$or = [{ title: pattern }, { author: pattern }, { description: pattern }];
+  }
+
+  if (category) {
+    filter.category = category;
+  }
+
+  const onlyAvailable = availability === 'available';
+  if (format && onlyAvailable) {
+    filter.formats = { $elemMatch: { format, copies: { $gt: 0 } } };
+  } else if (format) {
+    filter['formats.format'] = format;
+  } else if (onlyAvailable) {
+    filter['formats.copies'] = { $gt: 0 };
+  }
+
+  return filter;
+}
+
+function publicBook(book) {
+  return {
+    id: String(book._id),
+    title: book.title,
+    author: book.author,
+    description: book.description,
+    category: book.category,
+    formats: book.formats.map(({ format, copies }) => ({ format, copies })),
+    available: book.formats.some((item) => item.copies > 0),
+    coverUrl: book.coverFileId ? `/api/books/${book._id}/cover` : null,
+  };
+}
+
+async function listBooks(query) {
+  const { page, limit } = query;
+  const filter = buildCatalogFilter(query);
+
+  const [books, total] = await Promise.all([
+    Book.find(filter)
+      .sort({ title: 1, _id: 1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    Book.countDocuments(filter),
+  ]);
+
+  const totalPages = Math.ceil(total / limit);
+  return {
+    data: books.map(publicBook),
+    page,
+    limit,
+    total,
+    totalPages,
+    hasNext: page < totalPages,
+    hasPrev: page > 1,
+  };
+}
+
+module.exports = { listBooks, buildCatalogFilter, escapeRegex, publicBook };

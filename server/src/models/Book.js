@@ -32,4 +32,8 @@ const bookSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+bookSchema.index({ title: 1, _id: 1 });
+bookSchema.index({ category: 1, title: 1, _id: 1 });
+bookSchema.index({ 'formats.format': 1, 'formats.copies': 1 });
+
 module.exports = mongoose.model('Book', bookSchema);
