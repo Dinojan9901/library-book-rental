@@ -2,8 +2,6 @@
 
 A MERN app (MongoDB, Express, React, Node.js) to browse a book catalog, register and log in, keep a rental cart, and check out a mock rental with an email confirmation.
 
-> Work in progress. Sections marked *(coming)* are filled in as each feature is built.
-
 ## Project structure
 
 ```
@@ -22,7 +20,14 @@ library-book-rental/
 │   ├── seed/            26 sample books and their cover images
 │   ├── scripts/         seed.js (fills the database), generate-covers.js
 │   └── tests/           Jest + Supertest, against an in-memory MongoDB
-└── client/              React app (coming)
+├── client/              React app (Vite + React Router)
+│   └── src/
+│       ├── api.js       one fetch helper for every API call (token, guest id, errors)
+│       ├── auth/        login state (AuthContext)
+│       ├── cart/        cart state (CartContext)
+│       ├── components/  layout, book card, pagination, error message, route guard
+│       └── pages/       catalog, book, cart, login, register, orders, add a book
+└── postman/             Postman collection for every endpoint
 ```
 
 ## Requirements
@@ -44,6 +49,18 @@ npm run dev               # starts the API on http://localhost:5000
 
 The cover images in `server/seed/covers/` are plain placeholder PNGs made by `npm run covers` (pure Node, no image library, no downloads).
 
+Then, in a second terminal, start the React app:
+
+```bash
+cd client
+npm install
+npm run dev               # opens on http://localhost:5173
+```
+
+The client calls the API at `http://localhost:5000`. If your API runs elsewhere, copy `client/.env.example` to `client/.env` and change `VITE_API_URL`. The API only accepts browser requests from `CLIENT_ORIGIN` in `server/.env` (default `http://localhost:5173`), so the client dev server is set to fail rather than move to another port if 5173 is busy.
+
+Log in as the admin from `server/.env` to see **Add a book**, which uploads a cover through the same Multer + GridFS route as the seed.
+
 ## Tests
 
 ```bash
@@ -52,6 +69,16 @@ npm test
 ```
 
 The tests start their own in-memory MongoDB, so they don't need a database or a `.env` file. On Windows, `npm install` downloads the MongoDB binary the tests use (a zip of about 900 MB) into `server/node_modules/.cache`, once.
+
+## Frontend
+
+Basic on purpose (the brief asks for a simple UI; the focus is the API):
+
+- **Catalog** (`/`): search box, category, format and availability filters, and pagination. They all live in the URL (`/?search=habits&category=Non-Fiction&page=2`), so the Back button and shared links work. Typing in the search box waits 400 ms after the last key before it asks the API.
+- **Book page** (`/books/:id`): cover, description, copies left per format; choose a format and a quantity and add to the cart.
+- **Cart** (`/cart`): works without logging in. Change quantities, remove lines, and check out (log in first). Logging in or registering from here comes back to the cart, with the guest cart merged into the account.
+- **Order confirmation** (`/orders/:id`) and **My orders** (`/orders`): rental date, due date, fees, and whether the email was sent.
+- **Add a book** (`/admin/books/new`, admin only): the form, the formats with their copies, and the cover upload.
 
 ## Try it with Postman
 
@@ -160,4 +187,9 @@ After checkout the reader gets an email with the order ID, rental date, due date
 | The email is sent after the order is saved, inside a `try/catch`, with SMTP timeouts | A slow or broken mail server can't cancel an order or hang the request for minutes. `emailSent` records what happened. A queue with retries would be the next step. |
 | Titles and names are HTML-escaped in the email | A book title such as `<script>` shows as text, not code. |
 | Tests use Nodemailer's JSON transport | The real email code runs in tests, but nothing leaves the machine. |
+| The client keeps the JWT and the guest id in `localStorage` | Simple, and it survives a page reload. The trade-off: JavaScript on the page can read it, so an XSS bug could steal it. An `httpOnly` cookie is safer from XSS but needs CSRF protection; React escapes what it renders, which lowers the XSS risk here. |
+| After login, the client merges the guest cart **before** it marks the user as logged in | The cart is then fetched once, already merged, instead of showing the old cart first. |
+| Catalog filters and the page number are stored in the URL | Back, refresh and shared links show the same results. |
+| Filter changes start from the live URL (`window.location.search`), not React Router's last-render copy | React Router's `setSearchParams(fn)` hands the function the params from the last render, unlike React's `setState`, so two quick changes could overwrite each other. A browser test caught this. |
+| Each page ignores answers to requests it no longer needs (a `current` flag in the effect cleanup) | A slow answer for an old search can't replace the results of a newer one. |
 | `npm test` runs Jest with Node's `--experimental-vm-modules` flag | MongoDB driver 7 loads Node's `os` module with a dynamic `import()`. Jest's sandbox only allows `import()` with this flag; without it, the driver's handshake is incomplete and MongoDB refuses every connection. |
