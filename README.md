@@ -11,7 +11,7 @@ library-book-rental/
 │   │   ├── app.js       builds the Express app (used by server.js and the tests)
 │   │   ├── server.js    connects to MongoDB and starts listening
 │   │   ├── config/      environment settings and the database connection
-│   │   ├── middleware/  auth, rate limit, validation, error handling
+│   │   ├── middleware/  auth, cart owner, rate limit, cover upload, validation, errors
 │   │   ├── models/      Mongoose models: User, Book, Cart, RentalOrder
 │   │   ├── routes/      Express routers (auth, books, cart, orders)
 │   │   ├── services/    catalog, GridFS covers, cart, checkout, email
@@ -32,7 +32,7 @@ library-book-rental/
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 22.22 or newer (React Router 8 needs it)
 - MongoDB: a local server or a MongoDB Atlas connection string
 
 ## Setup
@@ -40,7 +40,7 @@ library-book-rental/
 ```bash
 cd server
 npm install
-cp .env.example .env      # then fill in the values (see the comments in the file)
+cp .env.example .env      # then fill in JWT_SECRET and ADMIN_PASSWORD (see Configuration)
 npm run seed              # adds the admin account and 26 books with covers
 npm run dev               # starts the API on http://localhost:5000
 ```
@@ -54,12 +54,33 @@ Then, in a second terminal, start the React app:
 ```bash
 cd client
 npm install
-npm run dev               # opens on http://localhost:5173
+npm run dev               # runs on http://localhost:5173
 ```
 
 The client calls the API at `http://localhost:5000`. If your API runs elsewhere, copy `client/.env.example` to `client/.env` and change `VITE_API_URL`. The API only accepts browser requests from `CLIENT_ORIGIN` in `server/.env` (default `http://localhost:5173`), so the client dev server is set to fail rather than move to another port if 5173 is busy.
 
 Log in as the admin from `server/.env` to see **Add a book**, which uploads a cover through the same Multer + GridFS route as the seed.
+
+## Configuration
+
+`server/.env` (copied from `server/.env.example`; git ignores `.env`):
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PORT` | `5000` | Port the API listens on |
+| `MONGODB_URI` | none, required | MongoDB connection string, for example `mongodb://127.0.0.1:27017/library_rental` |
+| `JWT_SECRET` | none, required | Signs login tokens; at least 32 characters. Make one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `JWT_EXPIRES_IN` | `1d` | How long a login lasts |
+| `CLIENT_ORIGIN` | `http://localhost:5173` | The only website the API accepts browser requests from (CORS) |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `Library Admin`, none, none | The admin account `npm run seed` creates (password: at least 8 characters) |
+| `RENTAL_FEE_PER_BOOK` | `100` | Fee per copy, in whole rupees |
+| `RENTAL_DAYS` | `14` | Days from the order date to the due date |
+| `MAIL_FROM` | `Library Book Rental <no-reply@example.com>` | Sender of the confirmation email |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | empty, `587`, empty, empty | Mail server. Empty `SMTP_HOST` sends emails to an Ethereal test inbox. Port `465` uses TLS from the start |
+
+The server checks these when it starts and stops with a clear message if one is missing or wrong.
+
+`client/.env` (optional, copied from `client/.env.example`): `VITE_API_URL`, the API address, default `http://localhost:5000`.
 
 ## Tests
 
@@ -74,10 +95,11 @@ The tests start their own in-memory MongoDB, so they don't need a database or a 
 
 Basic on purpose (the brief asks for a simple UI; the focus is the API):
 
-- **Catalog** (`/`): search box, category, format and availability filters, and pagination. They all live in the URL (`/?search=habits&category=Non-Fiction&page=2`), so the Back button and shared links work. Typing in the search box waits 400 ms after the last key before it asks the API.
+- **Catalog** (`/`): search box, category, format and availability filters, and pagination. They all live in the URL (`/?search=habits&category=Non-Fiction`, `/?availability=available&page=2`), so the Back button and shared links work. Typing in the search box waits 400 ms after the last key before it asks the API.
 - **Book page** (`/books/:id`): cover, description, copies left per format; choose a format and a quantity and add to the cart.
 - **Cart** (`/cart`): works without logging in. Change quantities, remove lines, and check out (log in first). Logging in or registering from here comes back to the cart, with the guest cart merged into the account.
-- **Order confirmation** (`/orders/:id`) and **My orders** (`/orders`): rental date, due date, fees, and whether the email was sent.
+- **Order confirmation** (`/orders/:id`): rental date, due date, each item with its fee, the total, and whether the email was sent.
+- **My orders** (`/orders`): every order, newest first, with a link to each one.
 - **Add a book** (`/admin/books/new`, admin only): the form, the formats with their copies, and the cover upload.
 
 ## Try it with Postman
@@ -105,11 +127,9 @@ Import `postman/library-book-rental.postman_collection.json` into the Postman de
 | GET | `/api/orders` | Bearer token | My orders, newest first: `{ orders }` |
 | GET | `/api/orders/:id` | Bearer token | One of my orders; `404` for someone else's |
 
-Protected routes need the header `Authorization: Bearer <token>`. `user` is always `{ id, name, email, role }`; the password hash is never returned. Login and register allow 20 attempts per 15 minutes per IP (`429` after that).
+Protected routes need the header `Authorization: Bearer <token>`. `user` is always `{ id, name, email, role }`; the password hash is never returned. Login and register share one limit of 20 attempts per 15 minutes per IP (`429` after that).
 
 A `book` is `{ id, title, author, description, category, formats: [{ format, copies }], available, coverUrl }`. Categories: `Fiction`, `Non-Fiction`, `Academic`, `Comics`. Formats: `Hardcover`, `Paperback`, `E-Book`. Search, category, format and availability can be combined, for example `/api/books?search=history&category=Non-Fiction&format=Paperback&availability=available&page=1&limit=5`.
-
-*(More endpoints are added as features are built.)*
 
 All errors use one shape: `{ "error": { "message": "...", "details": ... } }`.
 
@@ -148,7 +168,7 @@ After checkout the reader gets an email with the order ID, rental date, due date
 | Settings are checked at start-up (`assertEnv`) | A missing `MONGODB_URI` or a short `JWT_SECRET` stops the server with a clear message, instead of failing on the first request. |
 | `.env` overrides variables already set on the machine (`override: true`) | Without it, a `MONGODB_URI` left on the machine by another project would silently win, and the app would use the wrong database. |
 | Zod validation stores clean values in `req.validated` | In Express 5, `req.query` is read-only, so validated values can't be written back into it. |
-| Tests use `mongodb-memory-server`: one in-memory replica set per test run, one fresh database per test file | Tests run against a real MongoDB engine but never touch a real database. Starting the server once keeps the suite fast, and a replica set supports multi-document transactions. |
+| Tests use `mongodb-memory-server`: one in-memory replica set per test run, one fresh database per test file | Tests run against a real MongoDB engine but never touch a real database. Starting the server once keeps the suite fast. A replica set is what multi-document transactions need, so the tests are ready for the transaction upgrade described under checkout below. |
 | A book has several formats, each with its own copy count: `formats: [{ format, copies }]` | The cart lets the user pick a format when a book has more than one, and a hardcover and a paperback are different things on the shelf. |
 | E-books have a copy count too | Libraries buy e-book licences that lend to one reader at a time, so one rule covers every format. |
 | The format field is called `format`, not `type` | Mongoose reads a key named `type` as the field's data type. |
@@ -161,14 +181,14 @@ After checkout the reader gets an email with the order ID, rental date, due date
 | Emails are trimmed and lower-cased before they are checked or saved | `Test@x.com` and `test@x.com` can't become two accounts, and login works whatever case the user types. |
 | Passwords: at least 8 characters and at most 72 **bytes** | bcrypt only reads the first 72 bytes and silently ignores the rest; counting bytes (not characters) matters because a letter like `é` takes 2 bytes. |
 | Request bodies are parsed with `z.object()`, which drops unknown keys | A client can't send `role: "admin"` at sign-up and make itself an admin (mass assignment). |
-| Passwords are hashed with bcrypt at cost 10 | OWASP recommends a cost of at least 10. Each hash takes deliberate work, so a stolen database can only be guessed at slowly, and bcrypt adds a random salt to every hash. Cost 12 took over a second per hash on the development laptop, so 10 keeps login responsive. |
+| Passwords are hashed with bcrypt at cost 10 | OWASP recommends a cost of at least 10. Each hash takes deliberate work, so a stolen database can only be guessed at slowly, and bcrypt adds a random salt to every hash. On the development laptop, cost 12 took about 1.2 seconds per hash and cost 10 about 0.3 seconds, so 10 keeps login responsive. |
 | `passwordHash` has `select: false` | Normal queries never load it, so it can't leak into a response by accident. Login asks for it explicitly. |
 | Register inserts and handles the duplicate-key error (code 11000), instead of checking "does this email exist?" first | Two sign-ups at the same moment could both pass a check; the unique index on `email` is the real guard. |
 | Login gives the same `401` for an unknown email and a wrong password | The login form can't be used to find out which emails have accounts. |
 | JWT payload is `{ sub: userId, role }`, signed with HS256; verification only accepts HS256 | Pinning the algorithm stops a token signed some other way from being accepted. |
 | `401` for "not logged in or bad token", `403` for "logged in but not an admin" | The client can tell "log in again" apart from "you're not allowed". |
 | `GET /api/auth/me` reads the user from the database | The name and email are always current, and a deleted account gets `401` even with a valid token. |
-| Rate limit: 20 attempts per 15 minutes per IP, on login and register only | Slows down password guessing and mass sign-ups. `GET /api/auth/me` is left out because the React app calls it on every page load. |
+| Rate limit: 20 attempts per 15 minutes per IP, shared by login and register, and only on those two | Slows down password guessing and mass sign-ups; alternating between the two routes doesn't give extra attempts. `GET /api/auth/me` is left out because the React app calls it on every page load. |
 | Covers are kept in memory by Multer (`memoryStorage`), then written to a GridFS bucket named `covers` | The brief asks for GridFS and no external URLs. Keeping the file in memory first lets the server check it before anything is stored. The 2 MB limit keeps memory use small. |
 | The image type is read from the file's first bytes ("magic bytes"), not from the name or the browser's `Content-Type` | Both of those come from the client and can lie. Only JPEG, PNG and WebP pass; SVG is refused because it can carry JavaScript. |
 | If saving the book fails after the cover is stored, the cover is deleted | No orphan files are left in GridFS. A test proves it. |
