@@ -15,8 +15,8 @@ library-book-rental/
 │   │   ├── config/      environment settings and the database connection
 │   │   ├── middleware/  auth, rate limit, validation, error handling
 │   │   ├── models/      Mongoose models: User, Book, Cart, RentalOrder
-│   │   ├── routes/      Express routers (auth, books)
-│   │   ├── services/    catalog queries, GridFS cover storage
+│   │   ├── routes/      Express routers (auth, books, cart, orders)
+│   │   ├── services/    catalog, GridFS covers, cart, checkout, email
 │   │   ├── validators/  Zod schemas for request bodies and queries
 │   │   └── utils/       AppError, JWT helpers, image type check
 │   ├── seed/            26 sample books and their cover images
@@ -69,6 +69,14 @@ Import `postman/library-book-rental.postman_collection.json` into the Postman de
 | GET | `/api/books/:id` | none | Returns `{ book }`; `404` if there is no such book |
 | GET | `/api/books/:id/cover` | none | The cover image, streamed from GridFS with its own `Content-Type` |
 | POST | `/api/books` | Bearer token, admin | `multipart/form-data` with `title`, `author`, `description`, `category`, `formats` (a JSON string such as `[{"format":"Paperback","copies":3}]`) and the image file in `cover` (JPEG, PNG or WebP, up to 2 MB). Returns `201 { book }` |
+| GET | `/api/cart` | Bearer token or `X-Guest-Id` | Returns `{ cart }` |
+| POST | `/api/cart/items` | Bearer token or `X-Guest-Id` | Body `{ bookId, format, quantity }` (quantity defaults to 1). Adds to the line if that book and format are already in the cart. `409` if that would be more than the copies available |
+| PATCH | `/api/cart/items/:itemId` | Bearer token or `X-Guest-Id` | Body `{ quantity }`. Sets the quantity of one line |
+| DELETE | `/api/cart/items/:itemId` | Bearer token or `X-Guest-Id` | Removes one line |
+| POST | `/api/cart/merge` | Bearer token **and** `X-Guest-Id` | Moves the guest cart into the user's cart after login (see below) |
+| POST | `/api/orders` | Bearer token | Mock checkout of the whole cart. Returns `201 { order }`; `400` if the cart is empty; `409` naming the item if there aren't enough copies |
+| GET | `/api/orders` | Bearer token | My orders, newest first: `{ orders }` |
+| GET | `/api/orders/:id` | Bearer token | One of my orders; `404` for someone else's |
 
 Protected routes need the header `Authorization: Bearer <token>`. `user` is always `{ id, name, email, role }`; the password hash is never returned. Login and register allow 20 attempts per 15 minutes per IP (`429` after that).
 
@@ -78,13 +86,29 @@ A `book` is `{ id, title, author, description, category, formats: [{ format, cop
 
 All errors use one shape: `{ "error": { "message": "...", "details": ... } }`.
 
+### Cart, guests and checkout
+
+- **Guests** keep a cart too. The browser makes a random id once (`crypto.randomUUID()`), stores it in `localStorage` and sends it as the `X-Guest-Id` header. A guest cart is deleted automatically 7 days after its last change.
+- **After login**, the client calls `POST /api/cart/merge` with both the token and the `X-Guest-Id`. Lines for the same book and format are added together, but never past the copies available; the guest cart is then deleted, so calling it twice is safe.
+- A `cart` is `{ items: [{ id, bookId, title, author, coverUrl, format, quantity, copiesAvailable, feePerCopy, lineFee }], totalQuantity, totalFee }`.
+- **Checkout** charges a flat fee per copy (`RENTAL_FEE_PER_BOOK`, default LKR 100) and sets the due date `RENTAL_DAYS` (default 14) days after the order date. It is all-or-nothing: if any item doesn't have enough copies, nothing is rented and the cart stays as it was.
+- An `order` is `{ id, items: [{ bookId, title, format, quantity, feePerCopy, lineFee }], totalFee, orderDate, dueDate, emailSent }`.
+
+### Confirmation email
+
+After checkout the reader gets an email with the order ID, rental date, due date, each title with its format, quantity and fee, and the total. With `SMTP_HOST` empty (the default in development), emails go to a free [Ethereal](https://ethereal.email) test inbox and the server prints a preview link for each one. To send real emails, set the `SMTP_*` values in `.env` (see `.env.example`; for Gmail, use an app password). If the email can't be sent, the order still succeeds and `emailSent` is `false`.
+
 ## Assumptions
 
 - Only an admin adds books. The admin account is created by `npm run seed`; there is no public way to become an admin.
 - Every book needs a cover image when it is added.
 - A book is "available" when at least one of its formats has a copy left. With a format filter, availability is checked for that format only.
 - Search looks for the text anywhere in the title, author or description, ignoring upper and lower case.
-- *(More are added with the cart and checkout.)*
+- Guests can fill a cart, but must log in to check out, because an order belongs to a user.
+- Adding to the cart doesn't hold a copy. Copies are taken at checkout, so whoever checks out first gets the last copy.
+- The fee is the same for every format, and it is per copy: 2 copies cost 2 fees.
+- Returning books, late fees and payments are out of scope (the checkout is a mock).
+- Dates in the email are shown in Sri Lanka time.
 
 ## Design decisions
 
@@ -128,4 +152,12 @@ All errors use one shape: `{ "error": { "message": "...", "details": ... } }`.
 | Pagination uses `skip`/`limit`, sorted by `title` then `_id` | `_id` breaks ties between books with the same title, so no book shows up on two pages or on none. The page and the total are fetched together with `Promise.all`. |
 | Indexes `{ title, _id }`, `{ category, title, _id }` and `{ formats.format, formats.copies }` | They follow the ESR rule (Equality, Sort, Range). Tests run `explain()` to prove MongoDB uses them instead of scanning every book. |
 | The seed calls the real `POST /api/books` route | Seeded covers go through the same checks as an admin upload, so the seed also tests the upload path. |
+| The cart owner is a logged-in user (from the token) or a guest (`X-Guest-Id`, which must be a UUID) | One cart API for both. A UUID can't be guessed, so a guest can't read someone else's cart by trying ids. A bad token is a `401`; it never falls back to the guest cart. |
+| Merge is a separate call, not part of login | Login keeps one job. The merge can be retried safely, because the guest cart is deleted after it. |
+| Checkout first empties the cart in one atomic step (`findOneAndUpdate`) and works on what it took out | A double-click can't create two orders from one cart: the second request finds an empty cart. A test sends two checkouts at once. |
+| Stock is taken with one conditional update per item: `copies >= quantity` is part of the filter, and `$inc` subtracts | The check and the change happen in one step inside MongoDB, so two readers can't both take the last copy. A test makes five readers race for one copy: exactly one succeeds. |
+| If a later item fails, the copies already taken are given back and the cart is restored | All-or-nothing without a transaction, so it works on a single local `mongod`. A multi-document transaction (which needs a replica set) is the upgrade. |
+| The email is sent after the order is saved, inside a `try/catch`, with SMTP timeouts | A slow or broken mail server can't cancel an order or hang the request for minutes. `emailSent` records what happened. A queue with retries would be the next step. |
+| Titles and names are HTML-escaped in the email | A book title such as `<script>` shows as text, not code. |
+| Tests use Nodemailer's JSON transport | The real email code runs in tests, but nothing leaves the machine. |
 | `npm test` runs Jest with Node's `--experimental-vm-modules` flag | MongoDB driver 7 loads Node's `os` module with a dynamic `import()`. Jest's sandbox only allows `import()` with this flag; without it, the driver's handshake is incomplete and MongoDB refuses every connection. |
