@@ -4,6 +4,9 @@
   "private": true,
   "description": "React (Vite) client for the Library & Book Rental Management System",
   "type": "module",
+  "engines": {
+    "node": ">=22.22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
