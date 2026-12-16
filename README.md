@@ -91,6 +91,8 @@ npm test
 
 The tests start their own in-memory MongoDB, so they don't need a database or a `.env` file. On Windows, `npm install` downloads the MongoDB binary the tests use (a zip of about 900 MB) into `server/node_modules/.cache`, once.
 
+`npm install` in `server/` reports some moderate `npm audit` warnings. They all come from Jest's own dependencies (`glob` and `minimatch`), which only run during tests: `npm audit --omit=dev` finds 0 vulnerabilities in the packages the API runs with.
+
 ## Frontend
 
 Basic on purpose (the brief asks for a simple UI; the focus is the API):
