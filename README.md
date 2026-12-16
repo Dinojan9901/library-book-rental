@@ -53,6 +53,10 @@ npm test
 
 The tests start their own in-memory MongoDB, so they don't need a database or a `.env` file. On Windows, `npm install` downloads the MongoDB binary the tests use (a zip of about 900 MB) into `server/node_modules/.cache`, once.
 
+## Try it with Postman
+
+Import `postman/library-book-rental.postman_collection.json` into the Postman desktop app. Run `npm run seed` and `npm run dev` first, then set the collection variable `adminPassword` to your `ADMIN_PASSWORD` (as a current value, so it isn't saved into the collection). Send the requests from top to bottom: the login requests save the token into a variable, and each request has a small test. The cover upload needs a file chosen in its `cover` field, for example `server/seed/covers/maus.png`.
+
 ## API
 
 | Method | Path | Auth | Description |
