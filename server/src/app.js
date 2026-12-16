@@ -8,6 +8,8 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { createAuthLimiter } = require('./middleware/rateLimit');
 const authRoutes = require('./routes/auth.routes');
 const bookRoutes = require('./routes/book.routes');
+const cartRoutes = require('./routes/cart.routes');
+const orderRoutes = require('./routes/order.routes');
 
 function createApp() {
   const app = express();
@@ -24,6 +26,8 @@ function createApp() {
   app.use(['/api/auth/login', '/api/auth/register'], createAuthLimiter());
   app.use('/api/auth', authRoutes);
   app.use('/api/books', bookRoutes);
+  app.use('/api/cart', cartRoutes);
+  app.use('/api/orders', orderRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

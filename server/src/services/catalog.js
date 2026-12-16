@@ -28,6 +28,10 @@ function buildCatalogFilter({ search, category, format, availability }) {
   return filter;
 }
 
+function coverUrlFor(book) {
+  return book.coverFileId ? `/api/books/${book._id}/cover` : null;
+}
+
 function publicBook(book) {
   return {
     id: String(book._id),
@@ -37,7 +41,7 @@ function publicBook(book) {
     category: book.category,
     formats: book.formats.map(({ format, copies }) => ({ format, copies })),
     available: book.formats.some((item) => item.copies > 0),
-    coverUrl: book.coverFileId ? `/api/books/${book._id}/cover` : null,
+    coverUrl: coverUrlFor(book),
   };
 }
 
@@ -66,4 +70,4 @@ async function listBooks(query) {
   };
 }
 
-module.exports = { listBooks, buildCatalogFilter, escapeRegex, publicBook };
+module.exports = { listBooks, buildCatalogFilter, escapeRegex, publicBook, coverUrlFor };

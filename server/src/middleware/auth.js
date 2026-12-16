@@ -3,9 +3,12 @@ const { verifyToken } = require('../utils/token');
 
 const BEARER_PREFIX = 'Bearer ';
 
-function requireAuth(req, res, next) {
+function readUser(req) {
   const header = req.headers.authorization;
-  if (!header || !header.startsWith(BEARER_PREFIX)) {
+  if (!header) {
+    return null;
+  }
+  if (!header.startsWith(BEARER_PREFIX)) {
     throw new AppError(401, 'Please log in first');
   }
 
@@ -15,8 +18,15 @@ function requireAuth(req, res, next) {
   } catch {
     throw new AppError(401, 'Your session is invalid or has expired. Please log in again.');
   }
+  return { id: payload.sub, role: payload.role };
+}
 
-  req.user = { id: payload.sub, role: payload.role };
+function requireAuth(req, res, next) {
+  const user = readUser(req);
+  if (!user) {
+    throw new AppError(401, 'Please log in first');
+  }
+  req.user = user;
   next();
 }
 
@@ -27,4 +37,4 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-module.exports = { requireAuth, requireAdmin };
+module.exports = { readUser, requireAuth, requireAdmin };
