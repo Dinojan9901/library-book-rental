@@ -19,6 +19,7 @@ export function CartProvider({ children }) {
     }
   }, []);
 
+  // Reload when login state changes: a guest cart and a user cart are different carts.
   useEffect(() => {
     if (ready) {
       refresh();
@@ -43,6 +44,7 @@ export function CartProvider({ children }) {
         setCart(EMPTY_CART);
         return order;
       } catch (err) {
+        // Stock may have changed: show the cart as the server has it now.
         await refresh();
         throw err;
       }

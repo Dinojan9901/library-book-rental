@@ -5,6 +5,7 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  // With a saved token, wait for /me before showing the page, so it doesn't flash "logged out".
   const [ready, setReady] = useState(() => !tokenStore.get());
 
   useEffect(() => {
@@ -22,6 +23,8 @@ export function AuthProvider({ children }) {
       .finally(() => setReady(true));
   }, []);
 
+  // Merge the guest cart before setUser, so the cart loads once, already merged.
+  // A failed merge only logs a warning; it must not block the login.
   async function startSession({ token, user: loggedIn }) {
     tokenStore.set(token);
     try {

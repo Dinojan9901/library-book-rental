@@ -16,6 +16,7 @@ export const tokenStore = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
+// A random id per browser, sent as X-Guest-Id, so the server can keep a cart before login.
 export function guestId() {
   let id = localStorage.getItem(GUEST_KEY);
   if (!id) {

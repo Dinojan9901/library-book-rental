@@ -22,6 +22,7 @@ export default function CatalogPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
 
+  // The URL changed from outside (Back button, a link): show its search in the box.
   if (search !== searchInUrl) {
     setSearchInUrl(search);
     setSearchText(search);
@@ -29,6 +30,8 @@ export default function CatalogPage() {
 
   const updateParams = useCallback(
     (changes) => {
+      // Start from the live URL. setSearchParams(fn) gets the params from the last render,
+      // so two quick changes could overwrite each other.
       const next = new URLSearchParams(window.location.search);
       for (const [key, value] of Object.entries(changes)) {
         if (value === '' || value === 'all' || (key === 'page' && value === 1)) {
@@ -52,6 +55,7 @@ export default function CatalogPage() {
   }, [searchText, search, updateParams]);
 
   useEffect(() => {
+    // Ignore a slow answer for filters that have already changed.
     let current = true;
     setError(null);
     api

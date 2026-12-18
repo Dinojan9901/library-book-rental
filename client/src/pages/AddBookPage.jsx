@@ -27,6 +27,7 @@ export default function AddBookPage() {
       setError({ message: 'Choose at least one format.' });
       return;
     }
+    // The server checks this too; checking here saves a slow upload that would fail.
     if (cover && cover.size > MAX_COVER_BYTES) {
       setError({ message: 'The cover image must be 2 MB or smaller.' });
       return;
@@ -34,6 +35,7 @@ export default function AddBookPage() {
 
     const form = new FormData();
     Object.entries(fields).forEach(([name, value]) => form.append(name, value));
+    // Form fields are text, so the list of formats is sent as JSON.
     form.append('formats', JSON.stringify(formats));
     if (cover) {
       form.append('cover', cover);
