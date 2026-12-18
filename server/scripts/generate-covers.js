@@ -17,7 +17,7 @@ const CATEGORY_COLORS = {
   Comics: [191, 87, 0],
 };
 
-// 5×7 pixel letters: 7 rows of 5 pixels each, 1 = filled.
+// 5x7 pixel letters: 7 rows of 5 pixels each, 1 = filled.
 const FONT = {
   A: '01110 10001 10001 11111 10001 10001 10001',
   B: '11110 10001 10001 11110 10001 10001 11110',
@@ -68,9 +68,9 @@ function lighten(color, amount) {
   return color.map((channel) => Math.round(channel + (255 - channel) * amount));
 }
 
-// Upper-case and strip accents (é → E): the font only has A–Z, digits and a few marks.
+// Upper-case and strip accents, since the font only has A-Z, digits and a few marks.
 function toFontText(text) {
-  return text.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return text.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
 function createCanvas(background) {

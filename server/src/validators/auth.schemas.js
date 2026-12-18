@@ -5,7 +5,7 @@ const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email 
 const newPassword = z
   .string()
   .min(8, 'Password must be at least 8 characters')
-  // bcrypt ignores everything after 72 bytes. Count bytes, not characters: "é" is 2 bytes.
+  // bcrypt ignores everything after 72 bytes. Count bytes, not characters: an accented letter takes 2 bytes.
   .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password is too long (max 72 bytes)');
 
 // z.object() drops unknown keys, so a sign-up can't sneak in role: "admin".
