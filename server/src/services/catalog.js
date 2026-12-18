@@ -1,5 +1,6 @@
 const Book = require('../models/Book');
 
+// User text is matched literally, so a search like "(a+)+" can't run as a slow regex (ReDoS).
 function escapeRegex(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -17,6 +18,7 @@ function buildCatalogFilter({ search, category, format, availability }) {
   }
 
   const onlyAvailable = availability === 'available';
+  // $elemMatch: the same format entry must have that format AND copies left.
   if (format && onlyAvailable) {
     filter.formats = { $elemMatch: { format, copies: { $gt: 0 } } };
   } else if (format) {
@@ -49,6 +51,7 @@ async function listBooks(query) {
   const { page, limit } = query;
   const filter = buildCatalogFilter(query);
 
+  // Sorted by title, then _id to break ties, so no book shows on two pages or on none.
   const [books, total] = await Promise.all([
     Book.find(filter)
       .sort({ title: 1, _id: 1 })

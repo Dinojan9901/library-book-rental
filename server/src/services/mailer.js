@@ -1,7 +1,9 @@
 const nodemailer = require('nodemailer');
 const { env } = require('../config/env');
 
+// Dates in the email are in Sri Lanka time, whatever time zone the server runs in.
 const TIME_ZONE = 'Asia/Colombo';
+// Without timeouts, a dead mail server could hold the checkout request for minutes.
 const SMTP_TIMEOUTS = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
 
 let transportPromise = null;
@@ -16,6 +18,7 @@ function formatFee(rupees) {
   return `LKR ${rupees.toLocaleString('en-US')}`;
 }
 
+// Titles and names go into HTML: escaped, a title like "<script>" shows as text.
 function escapeHtml(text) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   return String(text).replace(/[&<>"']/g, (char) => entities[char]);
@@ -75,6 +78,7 @@ async function createTransport() {
       ...SMTP_TIMEOUTS,
     });
   }
+  // Tests run the real email code, but nothing leaves the machine.
   if (env.nodeEnv === 'test') {
     return nodemailer.createTransport({ jsonTransport: true });
   }
@@ -90,6 +94,7 @@ async function createTransport() {
   });
 }
 
+// One transport for the whole app. If creating it failed, forget it so the next email tries again.
 function getTransport() {
   transportPromise ??= createTransport().catch((err) => {
     transportPromise = null;

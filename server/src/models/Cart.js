@@ -28,6 +28,7 @@ cartSchema.pre('validate', function checkOwner() {
   }
 });
 
+// Partial unique indexes: a plain one would treat every guest cart's user: null as the same value.
 cartSchema.index(
   { user: 1 },
   { unique: true, partialFilterExpression: { user: { $type: 'objectId' } } },
@@ -36,6 +37,7 @@ cartSchema.index(
   { guestId: 1 },
   { unique: true, partialFilterExpression: { guestId: { $type: 'string' } } },
 );
+// MongoDB deletes a cart once expiresAt has passed; user carts keep expiresAt null, so they stay.
 cartSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.model('Cart', cartSchema);

@@ -149,6 +149,7 @@ async function mergeGuestCart(userId, guestId) {
       const line = findLine(userCart, guestLine.book, guestLine.format);
       const current = line?.quantity ?? 0;
       const available = copiesOf(booksById.get(String(guestLine.book)), guestLine.format);
+      // Add the guest's copies, but never past the copies left, and never lower what the user already had.
       const merged = Math.min(current + guestLine.quantity, available);
       if (merged <= current) {
         continue;
@@ -163,6 +164,7 @@ async function mergeGuestCart(userId, guestId) {
   }
 
   if (guestCart) {
+    // Once the guest cart is gone, calling merge again changes nothing.
     await guestCart.deleteOne();
   }
   return cartView(userCart);

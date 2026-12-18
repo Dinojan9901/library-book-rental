@@ -6,6 +6,7 @@ const formatStock = z.object({
   copies: z.number().int().min(0),
 });
 
+// multipart/form-data fields are always text, so formats arrives as a JSON string.
 const formatsJson = z
   .string()
   .transform((value, ctx) => {

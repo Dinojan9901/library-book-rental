@@ -7,6 +7,7 @@ const wholeNumber = { validator: Number.isInteger, message: '{PATH} must be a wh
 const orderItemSchema = new mongoose.Schema(
   {
     book: { type: ObjectId, ref: 'Book', required: true },
+    // title and feePerCopy are copied at checkout, so old orders stay right if a book or the fee changes later.
     title: { type: String, required: true },
     format: { type: String, enum: FORMATS, required: true },
     quantity: { type: Number, required: true, min: 1, validate: wholeNumber },

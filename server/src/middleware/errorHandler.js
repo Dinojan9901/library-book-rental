@@ -8,6 +8,7 @@ function notFound(req, res) {
 }
 
 function errorHandler(err, req, res, next) {
+  // A streamed cover may have sent its headers already; then only Express can end the response.
   if (res.headersSent) {
     return next(err);
   }

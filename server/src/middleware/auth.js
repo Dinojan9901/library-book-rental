@@ -3,6 +3,8 @@ const { verifyToken } = require('../utils/token');
 
 const BEARER_PREFIX = 'Bearer ';
 
+// null means no Authorization header. A bad or expired token is a 401, never "no user",
+// so a broken login can't quietly fall back to a guest cart.
 function readUser(req) {
   const header = req.headers.authorization;
   if (!header) {

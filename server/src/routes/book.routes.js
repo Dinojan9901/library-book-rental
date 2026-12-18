@@ -36,6 +36,7 @@ router.get('/:id/cover', async (req, res) => {
     'Content-Type': file.metadata.contentType,
     'Content-Length': String(file.length),
     'Cache-Control': 'public, max-age=86400',
+    // Helmet blocks cross-origin images by default, and the React app runs on another port.
     'Cross-Origin-Resource-Policy': 'cross-origin',
   });
   await pipeline(openCoverStream(file._id), res);
@@ -66,6 +67,7 @@ router.post(
       const book = await Book.create({ ...req.validated.body, coverFileId });
       res.status(201).json({ book: publicBook(book) });
     } catch (err) {
+      // Don't leave an orphan cover in GridFS when the book can't be saved.
       await deleteCover(coverFileId);
       throw err;
     }

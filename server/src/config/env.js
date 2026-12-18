@@ -1,5 +1,7 @@
 const path = require('node:path');
 
+// Tests set their own variables (tests/setupEnv.js), so .env is not read there.
+// override: a MONGODB_URI already set on this computer must not win over this project's .env.
 if (process.env.NODE_ENV !== 'test') {
   require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: true, override: true });
 }

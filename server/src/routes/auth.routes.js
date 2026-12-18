@@ -10,6 +10,7 @@ const { registerSchema, loginSchema } = require('../validators/auth.schemas');
 
 const router = express.Router();
 
+// OWASP's minimum. Cost 12 took about 1.2 s per hash on the development laptop.
 const BCRYPT_COST = 10;
 
 function publicUser(user) {
@@ -20,6 +21,8 @@ router.post('/register', validate({ body: registerSchema }), async (req, res) =>
   const { name, email, password } = req.validated.body;
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
 
+  // No "does this email exist?" check first: two sign-ups at once could both pass it.
+  // The unique index on email decides, and its duplicate error (11000) becomes a 409.
   let user;
   try {
     user = await User.create({ name, email, passwordHash });
@@ -37,6 +40,7 @@ router.post('/login', validate({ body: loginSchema }), async (req, res) => {
   const { email, password } = req.validated.body;
   const user = await User.findOne({ email }).select('+passwordHash');
 
+  // Same answer for an unknown email and a wrong password, so the form can't reveal who has an account.
   const passwordMatches = user !== null && (await bcrypt.compare(password, user.passwordHash));
   if (!passwordMatches) {
     throw new AppError(401, 'Invalid email or password');

@@ -23,6 +23,8 @@ function createApp() {
     res.json({ status: 'ok' });
   });
 
+  // One limiter shared by login and register, so switching between them gives no extra tries.
+  // /api/auth/me is left out: the React app calls it on every page load.
   app.use(['/api/auth/login', '/api/auth/register'], createAuthLimiter());
   app.use('/api/auth', authRoutes);
   app.use('/api/books', bookRoutes);

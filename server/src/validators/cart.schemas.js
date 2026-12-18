@@ -3,6 +3,7 @@ const { FORMATS } = require('../models/constants');
 
 const objectId = (label) => z.string().regex(/^[0-9a-fA-F]{24}$/, `${label} must be a valid id`);
 
+// A random UUID can't be guessed, so one guest can't open another guest's cart.
 const guestIdSchema = z.string().trim().toLowerCase().pipe(z.uuid('X-Guest-Id must be a UUID'));
 
 const addItemSchema = z.object({

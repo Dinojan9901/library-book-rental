@@ -11,6 +11,7 @@ function signToken(user) {
 }
 
 function verifyToken(token) {
+  // Only HS256 is accepted, so a token signed another way (even alg "none") is rejected.
   return jwt.verify(token, env.jwtSecret, { algorithms: [ALGORITHM] });
 }
 

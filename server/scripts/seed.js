@@ -63,6 +63,7 @@ async function seed() {
   await deleteAllCovers();
   await User.deleteOne({ email: admin.email });
 
+  // Books go through the real POST /api/books route, so every cover gets the same checks as an admin upload.
   const server = createApp().listen(0, '127.0.0.1');
   await once(server, 'listening');
   const baseUrl = `http://127.0.0.1:${server.address().port}`;

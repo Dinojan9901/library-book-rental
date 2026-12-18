@@ -5,6 +5,7 @@ const wholeNumber = { validator: Number.isInteger, message: '{PATH} must be a wh
 
 const formatStockSchema = new mongoose.Schema(
   {
+    // Called "format", not "type": Mongoose reads a "type" key as the field's data type.
     format: { type: String, enum: FORMATS, required: true },
     copies: { type: Number, required: true, min: 0, validate: wholeNumber },
   },
@@ -32,6 +33,7 @@ const bookSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Equality, Sort, Range order; tests/books.catalog.test.js checks them with explain().
 bookSchema.index({ title: 1, _id: 1 });
 bookSchema.index({ category: 1, title: 1, _id: 1 });
 bookSchema.index({ 'formats.format': 1, 'formats.copies': 1 });

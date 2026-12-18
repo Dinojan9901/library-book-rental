@@ -17,6 +17,7 @@ const CATEGORY_COLORS = {
   Comics: [191, 87, 0],
 };
 
+// 5×7 pixel letters: 7 rows of 5 pixels each, 1 = filled.
 const FONT = {
   A: '01110 10001 10001 11111 10001 10001 10001',
   B: '11110 10001 10001 11110 10001 10001 11110',
@@ -67,6 +68,7 @@ function lighten(color, amount) {
   return color.map((channel) => Math.round(channel + (255 - channel) * amount));
 }
 
+// Upper-case and strip accents (é → E): the font only has A–Z, digits and a few marks.
 function toFontText(text) {
   return text.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
@@ -90,6 +92,7 @@ function createCanvas(background) {
 }
 
 function drawText(canvas, text, y, scale, color) {
+  // Each letter is 5 pixels wide plus a 1-pixel gap; the last gap is not counted.
   const textWidth = text.length * 6 * scale - scale;
   let x = Math.round((WIDTH - textWidth) / 2);
   for (const char of text) {
@@ -134,6 +137,7 @@ function fitTitle(title) {
   return { scale: 2, lines: wrap(title, maxCharsFor(2)) };
 }
 
+// A PNG chunk is: data length (4 bytes), type (4 letters), data, then a CRC of type + data.
 function chunk(type, data) {
   const length = Buffer.alloc(4);
   length.writeUInt32BE(data.length);
@@ -145,6 +149,7 @@ function chunk(type, data) {
 
 function encodePng(pixels) {
   const rowLength = WIDTH * 3;
+  // Every PNG row starts with a filter byte (0 = no filter), so each row is 1 byte longer.
   const raw = Buffer.alloc((rowLength + 1) * HEIGHT);
   for (let row = 0; row < HEIGHT; row += 1) {
     pixels.copy(raw, row * (rowLength + 1) + 1, row * rowLength, (row + 1) * rowLength);
@@ -153,8 +158,8 @@ function encodePng(pixels) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(WIDTH, 0);
   header.writeUInt32BE(HEIGHT, 4);
-  header[8] = 8;
-  header[9] = 2;
+  header[8] = 8; // 8 bits per colour channel
+  header[9] = 2; // colour type 2 = RGB
 
   return Buffer.concat([
     PNG_SIGNATURE,

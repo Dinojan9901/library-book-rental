@@ -26,6 +26,7 @@ function publicOrder(order) {
   };
 }
 
+// Empties the cart in one atomic step and returns what was in it, so a double-click can't make two orders.
 async function claimCart(userId) {
   const cart = await Cart.findOneAndUpdate(
     { user: userId, 'items.0': { $exists: true } },
@@ -42,6 +43,7 @@ async function restoreCart(userId, items) {
   await Cart.updateOne({ user: userId }, { $push: { items: { $each: items } } });
 }
 
+// The stock check and the decrement are one update, so two readers can't both take the last copy.
 async function takeCopies(line) {
   const result = await Book.updateOne(
     { _id: line.book, formats: { $elemMatch: { format: line.format, copies: { $gte: line.quantity } } } },
@@ -73,9 +75,11 @@ async function notEnoughCopiesError(line) {
   );
 }
 
+// Runs after the order is saved: a mail problem is logged and never cancels the order.
 async function sendConfirmation(order, userId) {
   try {
     const user = await User.findById(userId).select('name email').lean();
+    // Called on the module object, not destructured, so tests can replace it with jest.spyOn.
     await mailer.sendOrderConfirmation(order, user);
     await RentalOrder.updateOne({ _id: order._id }, { emailSent: true });
     return true;
@@ -117,6 +121,7 @@ async function checkout(userId) {
       dueDate: new Date(orderDate.getTime() + env.rentalDays * DAY_MS),
     });
   } catch (err) {
+    // All-or-nothing without a transaction: return the copies already taken and put the cart back.
     await giveBackCopies(taken);
     await restoreCart(userId, lines);
     throw err;
